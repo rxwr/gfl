@@ -17,8 +17,9 @@ This app is currently in beta. Assets are not included in this repository. You s
 - Background image drop/paste.
 - Deep link: `?model=<gun-code>&variant=<variant-name>`, or a path route like `/pa-15/damaged`.
 - Hide UI via `?ui=0`, or drop it entirely with a path route or `?only=<gun-code>`.
+- Load-time control over framing, focus, captions and volume. See [`URL_PARAMETERS.md`](URL_PARAMETERS.md).
 - Iframe-friendly: the app generates a ready embed snippet for the selected model.
-- Keyboard shortcuts (M move, E focus, 0 reset background, Ctrl+V paste).
+- Keyboard shortcuts (M move, F focus, +/- zoom, 0 reset background, Ctrl+V paste).
 
 ## TODO
 
@@ -57,43 +58,14 @@ PUBLIC_CDN_URL=https://cdn.example.com
 
 ## URL Parameters
 
-| Param         | Example            | Notes                                                                                       |
-|---------------|--------------------|---------------------------------------------------------------------------------------------|
-| `model`       | `?model=pa-15`     | Gun name, costume name, base code, full game code (`pa15_5802`), directory name, or alias.  |
-| `only`        | `?only=pa-15`      | Display-only mode. Same matching as `model`, but a miss is an error rather than a fallback. |
-| `damaged`     | `&damaged`         | `&variant=damaged` lets you specify exact variant. `damaged` maps to internal `destroy`.    |
-| `ui`          | `&ui=0`            | Hide the model list and info panels on load. Ignored by `only`.                             |
-| `transparent` | `&transparent`     | Transparent page background. Path routes are transparent already.                           |
-| `theme`       | `&theme=paradeus`  | `sangvis` or `paradeus`. Anything else is ignored.                                          |
-
-Multiple names may resolve to the same model for example `?model=I, am Chaos`, `?model=iamchaos` and `/I-am-Chaos`.
-
-## Path Routes
-
-Prerendered static pages, one per model and variant. A model answers to its gun name, costume
-name, code and directory, so several paths reach the same page:
+The viewer takes its model, variant, framing, theme and audio from the query:
 
 ```
-/pa-15
-/pa-15/damaged
-/shape-of-her-heart
-/88type-50001/damaged
+/pa-15?ui=0&zoom=1.5&y=-60&focus&volume=0
 ```
 
-These serve the model on its own, like `?only=`, and are always transparent, so the embedding page
-supplies whatever background it wants.
-
-Only the slug spellings above are prerendered as files.
-
-### Display-only mode (`only`)
-
-`?only=<gun>` serves the viewer by itself without the control panels, the same presentation as a
-path route. Both feature only click and hold for focus tracking, and tapping a hitbox to play its
-motion and voice. Voice lines still play, with no caption text and no volume control.
-
-In subdomain mode the hostname already names the model, so `?only` is written bare and the
-subdomain resolves it: `https://pa15.example.com/?only&variant=damaged`. That is the one case
-where `?only` is needed, since there is no path form to use; elsewhere prefer a path route.
+See [`URL_PARAMETERS.md`](URL_PARAMETERS.md) for every parameter, path routes, display-only mode
+and subdomain mode.
 
 ## Embedding
 

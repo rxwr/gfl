@@ -10,6 +10,11 @@ export function routeTheme(routeId: string | null): Theme | null {
     return EMBED_ROUTES.has(routeId ?? '') ? EMBED_THEME : null;
 }
 
+// `?only` strips the dashboard down to the model, taking the toggle with it
+export function isEmbed(routeId: string | null, params: URLSearchParams): boolean {
+    return EMBED_ROUTES.has(routeId ?? '') || params.get('only') !== null;
+}
+
 export function parseTheme(value: string | null | undefined): Theme | null {
     const v = value?.toLowerCase();
     return v === 'sangvis' || v === 'paradeus' ? v : null;

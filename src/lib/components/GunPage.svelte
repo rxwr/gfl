@@ -58,6 +58,7 @@
     import { loadSingleModelData } from '$lib/model-data/gun';
     import { copyShareLink, displayVariant, otherVariantOf } from '$lib/modelSelection';
     import { requestedVariant } from '$lib/variantQuery';
+    import { applyInitState, readInitParams } from '$lib/initParams';
 
     let {
         models,
@@ -92,13 +93,32 @@
 
     let isInitializing = $state(false);
 
+    // Read once: the query is rewritten as the viewer is used, so these are load-time only
+    const initParams = browser ? readInitParams(new URLSearchParams(window.location.search)) : {};
+
     let buttonFadeTimer: NodeJS.Timeout | undefined = undefined;
 
     let bgZoom = $state(0);
     let bgHasImage = $state(false);
     let bgManager = $state<BackgroundManager | undefined>();
 
+    // BackgroundManager owns this, so a ?bg seeds it rather than calling the controller directly
     let backgroundImage = $state('');
+
+    // Seeded once through the manager so ?bg gets the same fit as a drop or paste
+    let bgSeeded = false;
+    $effect(() => {
+        if (bgManager && initParams.background && !bgSeeded) {
+            bgSeeded = true;
+            bgManager.setBackgroundUrl(initParams.background, {
+                x: initParams.bgX,
+                y: initParams.bgY,
+                scale: initParams.bgScale,
+                auto: initParams.bgAuto,
+            });
+        }
+    });
+
     let bgX = $state(0);
     let bgY = $state(0);
     let bgScale = $state(1);
@@ -254,7 +274,16 @@
             controller.state.isAlwaysFocus = prefs.isAlwaysFocus;
             controller.state.showHitboxDebug = prefs.showHitboxDebug;
             controller.state.useCustomInitialPositioning = prefs.useCustomInitialPositioning;
+
+            // Applied last so a query overrides the stored preference it names
+            applyInitState(controller, initParams, { background: false });
         }
+    });
+
+    // Placement needs a loaded model, and loadCharacter fits the model itself on the way in
+    $effect(() => {
+        if (controller?.state.loading !== ModelLoadingState.READY) return;
+        untrack(() => controller?.applyPlacement(initParams));
     });
 
     // Keep canvas captions centered in the area not covered by visible side panels.
@@ -547,6 +576,11 @@
         target.value = '';
     }
 
+    function adjustZoom(delta: number) {
+        const current = controller?.getCurrentZoom() ?? 0;
+        controller?.setZoom(current + delta, { hard: true });
+    }
+
     function handleKeyboardShortcuts(e: KeyboardEvent) {
         if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
@@ -556,10 +590,20 @@
                 controller?.setMoveMode(!controller.state.isMoveMode);
                 if (controller?.state.isMoveMode) isBgMoveMode = false;
                 break;
-            case 'e':
+            case 'f':
                 e.preventDefault();
                 const currentFocus = controller?.state.isAlwaysFocus ?? false;
                 controller?.setAlwaysFocus(!currentFocus);
+                break;
+            // Buttons zoom past the slider limits, so the keys stay unclamped to match
+            case '+':
+            case '=':
+                e.preventDefault();
+                adjustZoom(1);
+                break;
+            case '-':
+                e.preventDefault();
+                adjustZoom(-1);
                 break;
         }
     }

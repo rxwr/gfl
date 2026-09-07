@@ -1,7 +1,8 @@
 <script lang="ts">
-    import { onDestroy } from 'svelte';
+    import { onDestroy, untrack } from 'svelte';
     import GunLive2D from '$lib/components/GunLive2D.svelte';
-    import { Live2DController } from '$lib/live2d/Live2DController.svelte';
+    import { Live2DController, ModelLoadingState } from '$lib/live2d/Live2DController.svelte';
+    import { applyInitState, hasPlacement, type InitParams } from '$lib/initParams';
     import type { Live2DModelIndex } from '$lib/model-data/live2d';
 
     let {
@@ -11,6 +12,7 @@
         voiceData,
         assetBaseUrl,
         transparent = false,
+        init = {},
     } = $props<{
         model: Live2DModelIndex;
         variant: string;
@@ -18,6 +20,7 @@
         voiceData: Record<string, Record<number, any>>;
         assetBaseUrl: string;
         transparent?: boolean;
+        init?: InitParams;
     }>();
 
     let controller = $state<Live2DController>();
@@ -27,9 +30,16 @@
     $effect(() => {
         if (canvas && !controller) {
             controller = new Live2DController(canvas);
-            // Nothing here can pan or zoom, so the model tracks the frame instead
-            controller.setAutoFitOnResize(true);
+            // A URL-placed model is framed by its query, so refitting would discard it
+            controller.setAutoFitOnResize(!hasPlacement(init));
+            applyInitState(controller, init);
         }
+    });
+
+    // Placement needs a loaded model, and loadCharacter fits the model itself on the way in
+    $effect(() => {
+        if (controller?.state.loading !== ModelLoadingState.READY) return;
+        untrack(() => controller?.applyPlacement(init));
     });
 
     onDestroy(() => controller?.cleanup());

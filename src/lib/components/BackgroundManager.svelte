@@ -65,27 +65,48 @@
 
     const SUPPORTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
 
+    type BackgroundPlacement = { x?: number; y?: number; scale?: number; auto?: boolean };
+
+    // The zoom control steps by 1.1x, so a plain multiplier has to be expressed in those steps
+    function scaleToZoom(scale: number) {
+        return Math.log(scale) / Math.log(1.1);
+    }
+
+    // Fits the image inside the viewport, so any source lands at the same size and position.
+    // Placement offsets are relative to that fit, or to unscaled origin when auto is off.
+    function fitAndSet(src: string, placement?: BackgroundPlacement) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            backgroundImage = src;
+
+            if (placement?.auto === false) {
+                bgBaseScale = 1;
+            } else {
+                const scaleW = window.innerWidth / img.width;
+                const scaleH = window.innerHeight / img.height;
+                bgBaseScale = Math.min(scaleW, scaleH);
+            }
+
+            const scale = placement?.scale;
+            setZoom(scale !== undefined && scale > 0 ? scaleToZoom(scale) : 0);
+            bgX = placement?.x ?? 0;
+            bgY = placement?.y ?? 0;
+        };
+        img.src = src;
+    }
+
+    export function setBackgroundUrl(url: string, placement?: BackgroundPlacement) {
+        if (url) fitAndSet(url, placement);
+    }
+
     export function loadAndSetBackgroundImage(blob: Blob) {
         if (!SUPPORTED_IMAGE_TYPES.includes(blob.type)) return;
 
         const reader = new FileReader();
         reader.onload = (evt) => {
             if (typeof evt.target?.result === 'string') {
-                const img = new Image();
-                img.onload = () => {
-                    backgroundImage = evt.target!.result as string;
-
-                    const screenW = window.innerWidth;
-                    const screenH = window.innerHeight;
-                    const scaleW = screenW / img.width;
-                    const scaleH = screenH / img.height;
-
-                    bgBaseScale = Math.min(scaleW, scaleH);
-                    setZoom(0);
-                    bgX = 0;
-                    bgY = 0;
-                };
-                img.src = evt.target.result as string;
+                fitAndSet(evt.target.result as string);
             }
         };
         reader.readAsDataURL(blob);

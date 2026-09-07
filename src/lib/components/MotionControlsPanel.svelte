@@ -12,7 +12,8 @@
     import Separator from '$lib/components/ui/separator/separator.svelte';
     import { Checkbox } from '$lib/components/ui/checkbox';
     import { Label } from '$lib/components/ui/label';
-    import { ExternalLink, SlidersHorizontal } from '@lucide/svelte';
+    import { ExternalLink, SlidersHorizontal, Volume2, VolumeX } from '@lucide/svelte';
+    import { DEFAULT_VOLUME, amplitudeToSlider, sliderToAmplitude } from '$lib/initParams';
 
     let {
         onPlayMotion,
@@ -21,6 +22,15 @@
         onPlayMotion: (groupName: string, variantIndex: number) => void;
         onReset: () => void;
     } = $props();
+
+    const THUMB_WIDTH = 8; // Matches .range-slider's thumb in layout.css
+
+    let isAdjustingVolume = $state(false);
+    // The slider keeps showing the chosen level while muted, so it is not read through getVolume
+    let volumePercent = $derived(amplitudeToSlider($controller?.state.volume ?? DEFAULT_VOLUME));
+    let isMuted = $derived($controller?.state.muted ?? false);
+    // A thumb travels the track minus its own width, so its centre drifts inward from the percentage
+    let thumbCentreOffset = $derived(THUMB_WIDTH * (0.5 - volumePercent / 100));
 
     let quotesUrl = $derived.by(() => {
         const entry = $selectedCharacterEntry;
@@ -72,6 +82,53 @@
                     </a>
                 {/if}
             </div>
+            <div class="mb-3 flex items-center gap-3">
+                <button
+                    onclick={() => $controller?.setMuted(!isMuted)}
+                    class="text-foreground-tertiary hover:text-foreground flex shrink-0 cursor-pointer transition-colors"
+                    title={isMuted ? 'Unmute' : 'Mute'}
+                    aria-label={isMuted ? 'Unmute' : 'Mute'}
+                    aria-pressed={isMuted}
+                >
+                    {#if isMuted || volumePercent === 0}
+                        <VolumeX class="h-4 w-4" />
+                    {:else}
+                        <Volume2 class="h-4 w-4" />
+                    {/if}
+                </button>
+                <div class="relative flex-1">
+                    {#if isAdjustingVolume}
+                        <span
+                            class="border-border bg-background-tertiary text-foreground pointer-events-none absolute bottom-full z-10 mb-1 -translate-x-1/2 rounded border px-1.5 py-0.5 font-mono text-xs shadow-lg"
+                            style="left: calc({volumePercent}% + {thumbCentreOffset}px)"
+                        >
+                            {volumePercent}%
+                        </span>
+                    {/if}
+                    <input
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={volumePercent}
+                        oninput={(e) =>
+                            $controller?.setVolume(sliderToAmplitude(parseInt(e.currentTarget.value, 10)))}
+                        onpointerdown={(e) => {
+                            // Capture so releasing off the track still ends the drag
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            isAdjustingVolume = true;
+                        }}
+                        onpointerup={() => (isAdjustingVolume = false)}
+                        onpointercancel={() => (isAdjustingVolume = false)}
+                        onfocus={() => (isAdjustingVolume = true)}
+                        onblur={() => (isAdjustingVolume = false)}
+                        class="range-slider block"
+                        title="Voice line volume"
+                        aria-label="Voice line volume"
+                    />
+                </div>
+            </div>
+
             <div class="flex flex-col space-y-2">
                 <div class="flex items-center space-x-2">
                     <Checkbox

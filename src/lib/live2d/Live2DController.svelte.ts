@@ -106,6 +106,8 @@ export interface Live2DState {
     currentMotionIndex: number;
     scaleMultiplier: number;
     focusWeight: number;
+    volume: number; // Linear amplitude for voice lines, 0..1. The UI slider is its square root.
+    muted: boolean; // Silences playback without disturbing the chosen volume
     showHitboxDebug: boolean;
     loadedVoiceKeys: Set<string>;
     groupAudioState: Record<string, boolean>; // Cache for UI: "groupName:index" -> isLoaded
@@ -163,6 +165,8 @@ export class Live2DController {
         currentMotionIndex: 0,
         scaleMultiplier: 0,
         focusWeight: 3,
+        volume: 0.25, // A centred slider, since position is squared to reach amplitude
+        muted: false,
         showHitboxDebug: false,
         loadedVoiceKeys: new Set(),
         groupAudioState: {},
@@ -734,9 +738,16 @@ export class Live2DController {
     }
 
     private bgTransform = { x: 0, y: 0, scale: 1 };
+    private bgRequest = 0;
+    private bgAutoFit = false;
+    private bgPlaced = false; // A BackgroundManager drives the transform itself, so it never sets this
+    private bgPlacement: { x?: number; y?: number; scale?: number } = {};
 
     public async setBackground(url: string | null): Promise<void> {
         await this.initPromise;
+
+        // Overlapping calls share bgSprite and bgUrl, so a superseded one must not touch either
+        const request = ++this.bgRequest;
 
         // Cleanup old sprite. Its texture is owned by Assets (loaded via Assets.load below),
         // so release it through Assets.unload rather than destroying the texture directly.
@@ -745,12 +756,13 @@ export class Live2DController {
             this.bgSprite.destroy({ children: true });
             this.bgSprite = null;
         }
-        if (this.bgUrl) {
+        // Unloading the URL being loaded would destroy the incoming texture too
+        if (this.bgUrl && this.bgUrl !== url) {
             await PIXI.Assets.unload(this.bgUrl).catch(() => {});
-            this.bgUrl = null;
         }
+        this.bgUrl = null;
 
-        if (!url) return;
+        if (!url || request !== this.bgRequest) return;
 
         try {
             // Texture.fromURL doesn't exist in Pixi v8; Assets.load is the replacement.
@@ -758,12 +770,15 @@ export class Live2DController {
 
             // GIFs load as a GifSource, not a Texture, and need GifSprite to animate.
             const { GifSprite } = await import('pixi.js/gif');
+            if (request !== this.bgRequest) return;
+
             this.bgSprite =
                 this.GifSource && resource instanceof this.GifSource
                     ? new GifSprite({ source: resource })
                     : new PIXI.Sprite(resource);
             this.bgUrl = url;
             this.bgSprite.anchor.set(0.5);
+            this.placeBackground();
             this.applyBackgroundTransform();
 
             this.app.stage.addChildAt(this.bgSprite, 0);
@@ -775,6 +790,46 @@ export class Live2DController {
     public updateBackground(x: number, y: number, scale: number) {
         this.bgTransform = { x, y, scale };
         this.applyBackgroundTransform();
+    }
+
+    // Mirrors the viewer's own fit, for callers with no BackgroundManager to size the image
+    public setBackgroundPlacement(placement: {
+        x?: number;
+        y?: number;
+        scale?: number;
+        auto?: boolean;
+    }) {
+        this.bgAutoFit = placement.auto !== false;
+        this.bgPlacement = placement;
+        this.bgPlaced = true;
+        if (this.bgSprite) {
+            this.placeBackground();
+            this.applyBackgroundTransform();
+        }
+    }
+
+    // Offsets and scale are relative to the fitted size, or to the raw image when auto is off
+    private placeBackground() {
+        if (!this.bgSprite || !this.bgPlaced) return;
+
+        const requested = this.bgPlacement.scale;
+        const scale = requested !== undefined && requested > 0 ? requested : 1;
+
+        this.bgTransform = {
+            x: this.bgPlacement.x ?? 0,
+            y: this.bgPlacement.y ?? 0,
+            scale: this.bgAutoFit ? this.fitScale() * scale : scale,
+        };
+    }
+
+    private fitScale() {
+        const texture = this.bgSprite?.texture;
+        if (!texture?.width || !texture?.height) return 1;
+
+        return Math.min(
+            this.app.screen.width / texture.width,
+            this.app.screen.height / texture.height,
+        );
     }
 
     private applyBackgroundTransform() {
@@ -1052,7 +1107,7 @@ export class Live2DController {
                         const blobUrl = await this.loadAudio(audioUrl);
                         const audio = new Audio(blobUrl);
                         this.currentAudio = audio;
-                        audio.volume = 0.5;
+                        audio.volume = this.getVolume();
                         await audio.play();
                         audio.onended = () => {
                             if (this.currentAudio === audio) {
@@ -1274,7 +1329,7 @@ export class Live2DController {
             // Use the library's own speak() so it drives lipsync through its analyser,
             // rather than a plain HTMLAudioElement the library's update loop doesn't see.
             const played = await model.speak(blobUrl, {
-                volume: 0.5,
+                volume: this.getVolume(),
                 onFinish: () => this.stopAudioProgress(),
                 onError: (err: Error) => {
                     console.error('[Controller] Audio playback error:', err);
@@ -1486,7 +1541,7 @@ export class Live2DController {
                 await new Promise((resolve) => setTimeout(resolve, audioDelay * 1000));
             }
 
-            await this.model.motion(groupName, motionIndex, 2, { sound: blobUrl, volume: 0.5, loop: false });
+            await this.model.motion(groupName, motionIndex, 2, { sound: blobUrl, volume: this.getVolume(), loop: false });
         } else {
             // Without library lip sync, audio isn't tied to the motion call so timing is handled manually below
             await this.model.motion(groupName, motionIndex, 2, { loop: false });
@@ -1507,7 +1562,7 @@ export class Live2DController {
 
                         const audio = new Audio(blobUrl);
                         this.currentAudio = audio;
-                        audio.volume = 0.5;
+                        audio.volume = this.getVolume();
                         await audio.play();
                         audio.onended = () => {
                             if (this.currentAudio === audio) {
@@ -1578,6 +1633,32 @@ export class Live2DController {
 
     getCurrentZoom() {
         return this.directZoom ?? this.zoomSpring.current;
+    }
+
+    // Placement requested by the URL. Runs after loadCharacter's own fit, which would
+    // otherwise discard it. An absolute position wins over an offset from the fitted centre.
+    applyPlacement(placement: {
+        zoom?: number;
+        offsetX?: number;
+        offsetY?: number;
+        absX?: number;
+        absY?: number;
+    }) {
+        if (!this.model) return;
+
+        const { zoom, offsetX, offsetY, absX, absY } = placement;
+
+        if (offsetX !== undefined || offsetY !== undefined) {
+            this.fitModelToScreen({ x: offsetX, y: offsetY });
+        }
+
+        if (absX !== undefined || absY !== undefined) {
+            this.model.position.set(absX ?? this.model.position.x, absY ?? this.model.position.y);
+        }
+
+        if (zoom !== undefined) {
+            this.setZoom(zoom, { hard: true });
+        }
     }
 
     setPinchZoomEnabled(enabled: boolean) {
@@ -2117,6 +2198,28 @@ export class Live2DController {
 
     setFocusWeight(weight: number) {
         this.state.focusWeight = weight;
+    }
+
+    // Gain every playback path should use, which is the chosen volume unless muted
+    getVolume(): number {
+        return this.state.muted ? 0 : this.state.volume;
+    }
+
+    // HTMLMediaElement rejects gain outside 0..1, and the engine clamps its own path to match
+    setVolume(volume: number) {
+        this.state.volume = Math.max(0, Math.min(1, volume));
+        this.applyVolume();
+    }
+
+    setMuted(muted: boolean) {
+        this.state.muted = muted;
+        this.applyVolume();
+    }
+
+    private applyVolume() {
+        if (this.currentAudio) {
+            this.currentAudio.volume = this.getVolume();
+        }
     }
 
     setAlwaysFocus(enabled: boolean) {

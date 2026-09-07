@@ -1,19 +1,23 @@
 <script lang="ts">
     import './layout.css';
     import { theme } from '$lib/stores/theme';
-    import { parseTheme, routeTheme, themeIcon } from '$lib/theme';
+    import { DEFAULT_THEME, isEmbed, parseTheme, routeTheme, themeIcon } from '$lib/theme';
     import { page } from '$app/state';
 
     let { children } = $props();
 
     let queryTheme = $derived(parseTheme(page.url.searchParams.get('theme')));
+    let embed = $derived(isEmbed(page.route.id, page.url.searchParams));
 
-    // An embed's theme is per-URL, so only a themed page persists the choice
+    // An embed's theme is per-URL, so only a page with the toggle persists the choice
     $effect(() => {
-        if (queryTheme && !routeTheme(page.route.id)) theme.set(queryTheme);
+        if (queryTheme && !embed) theme.set(queryTheme);
     });
 
-    let active = $derived(queryTheme ?? routeTheme(page.route.id) ?? $theme);
+    // Off an embed the query only seeds the store, so the toggle stays live
+    let active = $derived(
+        embed ? (queryTheme ?? routeTheme(page.route.id) ?? DEFAULT_THEME) : $theme,
+    );
 
     $effect(() => {
         document.documentElement.dataset.theme = active;

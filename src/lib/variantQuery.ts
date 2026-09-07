@@ -1,7 +1,28 @@
 import { internalVariant } from '$lib/modelResolve';
 
 // Params that carry their own meaning and so never name a variant
-const RESERVED = new Set(['model', 'only', 'variant', 'ui', 'transparent', 'theme']);
+const RESERVED = new Set([
+    'model',
+    'only',
+    'variant',
+    'ui',
+    'transparent',
+    'theme',
+    'zoom',
+    'x',
+    'y',
+    'absx',
+    'absy',
+    'focus',
+    'focusweight',
+    'captions',
+    'volume',
+    'bg',
+    'bgx',
+    'bgy',
+    'bgscale',
+    'bgauto',
+]);
 
 // A flag may be written bare, so ?transparent reads the same as ?transparent=1
 export function flagEnabled(params: URLSearchParams, key: string): boolean {

@@ -5,6 +5,7 @@
     import { resolveModel } from '$lib/modelResolve';
     import { resolveVariant } from '$lib/model-data/variantPick';
     import { flagEnabled, requestedVariant } from '$lib/variantQuery';
+    import { readInitParams } from '$lib/initParams';
     import type { Live2DModelIndex } from '$lib/model-data/live2d';
 
     let { models, aliases, assetBaseUrl, target, params } = $props<{
@@ -18,6 +19,7 @@
     // Embeds name one model, so a miss is an error rather than a substitution
     const model = $derived(target ? resolveModel(models, target, aliases) : null);
     const transparent = $derived(flagEnabled(params, 'transparent'));
+    const init = $derived(readInitParams(params));
 
     const resolveError = $derived(
         !target
@@ -106,5 +108,6 @@
         voiceData={ready.voiceData}
         {assetBaseUrl}
         {transparent}
+        {init}
     />
 {/if}

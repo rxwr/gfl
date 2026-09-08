@@ -1,3 +1,5 @@
+import { URL_PARAM } from '$lib/urlSchema';
+
 export type Theme = 'sangvis' | 'paradeus';
 
 export const DEFAULT_THEME: Theme = 'sangvis';
@@ -12,7 +14,7 @@ export function routeTheme(routeId: string | null): Theme | null {
 
 // `?only` strips the dashboard down to the model, taking the toggle with it
 export function isEmbed(routeId: string | null, params: URLSearchParams): boolean {
-    return EMBED_ROUTES.has(routeId ?? '') || params.get('only') !== null;
+    return EMBED_ROUTES.has(routeId ?? '') || params.get(URL_PARAM.only) !== null;
 }
 
 export function parseTheme(value: string | null | undefined): Theme | null {

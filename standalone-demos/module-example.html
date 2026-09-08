@@ -60,15 +60,16 @@
         <div id="status">loading...</div>
 
         <script type="module">
-            import { Live2DController } from 'https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.4.0/dist/viewer.js';
+            import { Live2DController } from 'https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.5.0/dist/viewer.js';
 
-            const CDN = 'https://rawcdn.githack.com/GFL-Live2D/dump/0f4144f4bec65c788b5696e35643e4e657d36b0d';
+            const CDN = 'https://rawcdn.githack.com/GFL-Live2D/dump/527aac9245c06444d5d0259be843740915b715fd';
             const DIRECTORY = 'm4a1mod';
             const VARIANT = 'normal';
 
             const status = document.getElementById('status');
             const panel = document.getElementById('panel');
             const controller = new Live2DController(document.getElementById('stage'));
+            controller.setAutoFitOnResize(true);
 
             const url = `${CDN}/models/${DIRECTORY}/${VARIANT}/${DIRECTORY}.data.json`;
             const { entry, motionData, voiceData } = await (await fetch(url)).json();

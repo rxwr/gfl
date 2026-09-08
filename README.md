@@ -135,10 +135,15 @@ The viewer ships with pre-extracted JSON metadata under `src/lib/data/`:
 - `motions.json`: motion lookup
 - `voice.json`: voice line captions
 - `variants.json`: per-model variant list
-- `aliases.json`, `costumes.json`, `names.json`: alias / display-name lookups
-- `live2d-overrides.json`: per-model render tweaks
+- `costumes.json`, `names.json`: generated display-name lookups
+- `aliases.json`: hand-maintained alternate model names
+- `live2d-overrides.json`: hand-maintained per-model render placement
+- `name-overrides.json`: hand-maintained corrections applied to generated names
+- `censor.json`: hand-maintained per-model part visibility rules
 
-To regenerate any of these from game files, see [`scripts/README.md`](scripts/README.md).
+To regenerate the game-derived files and the per-variant `data.json` payloads, see
+[`scripts/README.md`](scripts/README.md). The sync step embeds the applicable hand-maintained aliases
+and overrides into each character payload.
 
 ## Using the Controller Standalone
 
@@ -149,15 +154,17 @@ renderer into your own page and skip the UI entirely.
 dependency on SvelteKit or the viewer UI. It renders and exposes motions, zoom, focus and part
 control; input bindings and any UI are yours to build.
 
-Two builds ship per release:
+`bun run build:lib` writes three standalone files to `dist/`, all committed in the release tag:
 
 - [module-example.html](https://gfl-live2d.github.io/demo/module-example.html) imports `viewer.js`,
   an ES module bundling PixiJS and the engine.
+- `viewer.global.js` is the equivalent bundled IIFE for a plain script tag.
 - [global-example.html](https://gfl-live2d.github.io/demo/global-example.html) loads
   `viewer.external.js` with plain script tags, reading PixiJS and the engine off the `PIXI` global
   the way the Cubism SDK does.
 
-Both need Cubism Core on the page first.
+All three need Cubism Core on the page first. The GitHub Release page currently attaches
+`viewer.js`; the complete three-file output is under `dist/` in the corresponding tag.
 
 ## Licence
 

@@ -7,16 +7,17 @@
     import DataError from '$lib/components/DataError.svelte';
     import { modelSubdomain } from '$lib/subdomain';
     import { resolveModel } from '$lib/modelResolve';
+    import { flagEnabled, URL_PARAM } from '$lib/urlSchema';
 
     let { data } = $props<{ data: PageData }>();
 
     // Prerendering forbids reading the query, so the built shell renders as the dashboard
     const params = $derived(building ? new URLSearchParams() : page.url.searchParams);
     const subdomain = $derived(building ? '' : modelSubdomain(page.url.host));
-    const onlyQuery = $derived(params.get('only'));
+    const onlyQuery = $derived(params.get(URL_PARAM.only));
 
     const subdomainModel = $derived(
-        subdomain && !params.get('model')
+        subdomain && !params.get(URL_PARAM.model)
             ? resolveModel(data.models ?? [], subdomain, data.aliases)
             : null,
     );
@@ -39,7 +40,8 @@
         modelSearchTerms={data.modelSearchTerms}
         variantsByModel={data.variantsByModel}
         assetBaseUrl={data.assetBaseUrl}
-        hideUIOnLoad={params.get('ui') === '0'}
+        hideUIOnLoad={params.get(URL_PARAM.ui) === '0'}
+        transparent={flagEnabled(params, URL_PARAM.transparent)}
         subdomainMode={data.subdomainMode}
         {subdomain}
         {subdomainModel}

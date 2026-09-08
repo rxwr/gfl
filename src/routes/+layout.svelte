@@ -2,11 +2,12 @@
     import './layout.css';
     import { theme } from '$lib/stores/theme';
     import { DEFAULT_THEME, isEmbed, parseTheme, routeTheme, themeIcon } from '$lib/theme';
+    import { URL_PARAM } from '$lib/urlSchema';
     import { page } from '$app/state';
 
     let { children } = $props();
 
-    let queryTheme = $derived(parseTheme(page.url.searchParams.get('theme')));
+    let queryTheme = $derived(parseTheme(page.url.searchParams.get(URL_PARAM.theme)));
     let embed = $derived(isEmbed(page.route.id, page.url.searchParams));
 
     // An embed's theme is per-URL, so only a page with the toggle persists the choice

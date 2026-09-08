@@ -26,6 +26,7 @@
     import TabbedPanel from '$lib/components/TabbedPanel.svelte';
     import ResizeHandle from '$lib/components/ResizeHandle.svelte';
     import { Live2DController, ModelLoadingState } from '$lib/live2d/Live2DController.svelte';
+    import { provideControllerContext } from '$lib/live2d/controllerContext';
     import { resolveModel } from '$lib/modelResolve';
     import { filterModels, buildModelNames } from '$lib/modelFilter';
     import { buildQuery } from '$lib/shareLinks';
@@ -46,7 +47,6 @@
         filteredModels as storeFilteredModels,
         modelNames,
         variantsByModel,
-        controller as storeController,
         uiState,
         viewerPreferences,
         isCaptionDetached,
@@ -57,8 +57,8 @@
     import type { Live2DModelIndex } from '$lib/model-data/live2d.ts';
     import { loadSingleModelData } from '$lib/model-data/gun';
     import { copyShareLink, displayVariant, otherVariantOf } from '$lib/modelSelection';
-    import { requestedVariant } from '$lib/variantQuery';
-    import { applyInitState, readInitParams } from '$lib/initParams';
+    import { applyInitState } from '$lib/initParams';
+    import { readInitParams, requestedVariant, URL_PARAM } from '$lib/urlSchema';
 
     let {
         models,
@@ -67,6 +67,7 @@
         variantsByModel: variantsByModelProp,
         assetBaseUrl,
         hideUIOnLoad = false,
+        transparent = false,
         subdomainMode = false,
         subdomain = '',
         subdomainModel = null,
@@ -77,6 +78,7 @@
         variantsByModel: Record<string, string[]>;
         assetBaseUrl: string;
         hideUIOnLoad?: boolean;
+        transparent?: boolean;
         subdomainMode?: boolean;
         subdomain?: string;
         subdomainModel?: Live2DModelIndex | null;
@@ -160,6 +162,7 @@
     let isBgMoveMode = $state(false); // Managed by BackgroundManager
 
     let controller = $state<Live2DController>();
+    const controllerContext = provideControllerContext();
     let canvas = $state<HTMLCanvasElement>();
     let controllerKey = $state(0); // Bumped to rebuild the renderer on reset
 
@@ -311,7 +314,7 @@
     });
 
     $effect(() => {
-        storeController.set(controller);
+        controllerContext.set(controller);
     });
 
     // Initial set runs during SSR, where effects do not, so the prerendered list is not empty
@@ -366,7 +369,6 @@
             subdomainMode,
             subdomain,
             variant: currentDisplayVariant,
-            hideUI,
         });
         if (!copied) return;
 
@@ -464,19 +466,6 @@
         }
     }
 
-    function scrollToSelection(modelId: string) {
-        setTimeout(() => {
-            const el = document.getElementById(`model-list-item-${modelId}`);
-            el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 100);
-    }
-
-    $effect(() => {
-        if (!hideUI && $selectedModel) {
-            scrollToSelection($selectedModel);
-        }
-    });
-
     $effect(() => {
         // Init: resolve model+variant from ?model=&variant= query, then the subdomain, else random
         if (models.length > 0 && !$selectedModel) {
@@ -485,7 +474,7 @@
 
             if (typeof window !== 'undefined') {
                 const params = new URLSearchParams(window.location.search);
-                const modelQuery = params.get('model')?.toLowerCase();
+                const modelQuery = params.get(URL_PARAM.model)?.toLowerCase();
                 if (modelQuery) {
                     initialModel = findModelByQuery(modelQuery);
                 }
@@ -518,7 +507,6 @@
                 }
 
                 selectModelVariant(initialModel.id, targetVariant);
-                scrollToSelection(initialModel.id);
             }
         }
     });
@@ -532,15 +520,12 @@
 
         if (!$selectedCharacterEntry) return;
 
-        const carry = new URLSearchParams(window.location.search);
-        for (const key of ['model', 'variant', 'ui']) carry.delete(key);
-
         // A space reads better than +, and the browser encodes it on the way into the address bar
         const query = buildQuery({
             model: $selectedCharacterEntry,
             variant: currentDisplayVariant,
             hideUI,
-            carry,
+            transparent,
             readable: true,
         });
 
@@ -643,18 +628,32 @@
 <svelte:head>
     <title>{pageTitle}</title>
     <link rel="preload" as="image" href="/gfloading.gif" />
-    <style>
-        :global(body) {
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background-color: var(--color-background);
-        }
-    </style>
+    {#if transparent}
+        <style>
+            :global(body) {
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                background-color: transparent;
+            }
+        </style>
+    {:else}
+        <style>
+            :global(body) {
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                background-color: var(--color-background);
+            }
+        </style>
+    {/if}
 </svelte:head>
 
 <!-- Root Container: Full Screen, Stacked Layout -->
-<div class="bg-background fixed inset-0 h-full w-full overflow-hidden" role="application">
+<div
+    class="fixed inset-0 h-full w-full overflow-hidden {transparent ? '' : 'bg-background'}"
+    role="application"
+>
     <!-- Background Manager (handles image, drag/drop, paste, zoom, pan) -->
     <BackgroundManager
         bind:this={bgManager}
@@ -682,6 +681,7 @@
                     bind:canvas
                     {isBgMoveMode}
                     {isInitializing}
+                    {transparent}
                 />
             {/key}
         {/if}
@@ -689,6 +689,7 @@
         <!-- Initial Loading GIF (before model selection) -->
         {#if !$selectedCharacterEntry}
             <CanvasOverlay
+                bg={transparent ? 'bg-transparent' : 'bg-background/80'}
                 leftInset={canvasInsets.left}
                 rightInset={canvasInsets.right}
                 bottomInset={canvasInsets.bottom}

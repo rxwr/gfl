@@ -1,7 +1,9 @@
 <script lang="ts">
     import { ModelLoadingState } from '$lib/live2d/Live2DController.svelte';
     import { Checkbox } from '$lib/components/ui/checkbox';
-    import { controller } from '$lib/stores/gun-page';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
+
+    const controller = getControllerContext();
 
     function hoverPart(id: string | null) {
         if (!$controller?.state.highlightHoveredPart) return;

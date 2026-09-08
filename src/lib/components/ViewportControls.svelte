@@ -4,7 +4,10 @@
     import SpeedDrawButton from '$lib/components/SpeedDrawButton.svelte';
     import SpeedDrawIconButton from '$lib/components/SpeedDrawIconButton.svelte';
     import { ZOOM_MIN, ZOOM_MAX } from '$lib/live2d/Live2DController.svelte';
-    import { controller, uiState } from '$lib/stores/gun-page';
+    import { uiState } from '$lib/stores/gun-page';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
+
+    const controller = getControllerContext();
 
     let {
         hideChevronOnTablet = false,

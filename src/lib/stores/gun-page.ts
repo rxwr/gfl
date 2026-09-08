@@ -1,11 +1,7 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
 import { SORT_BY_STORAGE_KEY, parseSortBy, type SortBy } from '$lib/sortBy';
-import type { Live2DController } from '$lib/live2d/Live2DController.svelte';
 import type { Live2DModelIndex } from '$lib/model-data/live2d';
-
-// Controller instance (single source of truth for model state)
-export const controller = writable<Live2DController | undefined>(undefined);
 
 // Model selection state
 export const selectedModel = writable<string>('');
@@ -15,8 +11,7 @@ export const selectedCharacterEntry = writable<Live2DModelIndex | null>(null);
 // Last normal/damaged choice
 export const preferredVariantKind = writable<'normal' | 'damaged'>('normal');
 
-// Model data
-export const models = writable<Live2DModelIndex[]>([]);
+// Model data shared by the model-list descendants
 export const filteredModels = writable<any[]>([]);
 export const modelNames = writable<Record<string, string>>({});
 export const variantsByModel = writable<Record<string, string[]>>({});
@@ -94,10 +89,3 @@ export const viewerPreferences = writable({
     showHitboxDebug: false,
     useCustomInitialPositioning: true,
 });
-
-// Action to select a model and update characterEntry atomically
-export function selectModelFull(modelId: string, modelsArray: Live2DModelIndex[]) {
-    const entry = modelsArray.find((m) => m.id === modelId);
-    selectedModel.set(modelId);
-    selectedCharacterEntry.set(entry ?? null);
-}

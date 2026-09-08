@@ -26,26 +26,20 @@ Environment Variables (from .env):
     ASSETS_CDN_URL      Public CDN URL for assets (e.g., https://cdn.example.com)
 """
 
-import os
-import sys
-import json
 import hashlib
+import json
+import os
+import re
 import shutil
-from pathlib import Path
-from typing import Dict, List, Tuple, Set
-from dataclasses import dataclass, asdict
+import sys
 from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
 
+import boto3
+from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-
 from paths import DATA_DIR, GUN_LIVE2D, ROOT, SOUNDS_DIR
-
-try:
-    import boto3
-    from botocore.exceptions import ClientError
-except ImportError:
-    boto3 = None
-    ClientError = None
 
 
 @dataclass
@@ -68,7 +62,7 @@ class AssetCollector:
     def __init__(self, project_root: Path):
         self.project_root = project_root
         self.assets_root = project_root / 'Assets'  # kept for relative_to() calls below
-        self.files: List[AssetFile] = []
+        self.files: list[AssetFile] = []
         self.stats = {
             'total_files': 0,
             'total_size_mb': 0.0,
@@ -76,7 +70,7 @@ class AssetCollector:
             'by_type': defaultdict(lambda: {'count': 0, 'size_mb': 0.0}),
         }
 
-    def collect_models(self) -> List[Path]:
+    def collect_models(self) -> list[Path]:
         """Collect all Live2D model files."""
         gun_path = GUN_LIVE2D
         if not gun_path.exists():
@@ -90,14 +84,13 @@ class AssetCollector:
 
             # Check if file matches any pattern
             name = filepath.name
-            if (name.endswith('.model3.json') or
-                name.endswith('.motion3.json') or
+            if (name.endswith(('.model3.json', '.motion3.json')) or
                 filepath.suffix in {'.moc3', '.png'}):
                 model_files.append(filepath)
 
         return model_files
 
-    def collect_audio(self) -> List[Path]:
+    def collect_audio(self) -> list[Path]:
         """Collect all audio files from extracted sounds."""
         if not SOUNDS_DIR.exists():
             print(f"WARNING: Audio directory not found: {SOUNDS_DIR}")
@@ -133,7 +126,7 @@ class AssetCollector:
                 gun_idx = parts.index('gun')
                 if gun_idx + 1 < len(parts):
                     return parts[gun_idx + 1]
-        except:
+        finally:
             pass
         return ''
 
@@ -149,7 +142,7 @@ class AssetCollector:
             print(f"WARNING: Failed to hash {filepath}: {e}")
             return ''
 
-    def process_files(self, filepaths: List[Path], category: str) -> None:
+    def process_files(self, filepaths: list[Path], category: str) -> None:
         """Process list of files and add to inventory."""
         for filepath in filepaths:
             try:
@@ -195,7 +188,7 @@ class AssetCollector:
         self.process_files(audio, 'audio')
         print(f"  Found {len(audio)} audio files")
 
-    def validate_coverage(self) -> Tuple[bool, List[str]]:
+    def validate_coverage(self) -> tuple[bool, list[str]]:
         """Validate that all essential file types are present."""
         issues = []
         by_type = self.stats['by_type']
@@ -251,7 +244,7 @@ class AssetCollector:
             for issue in issues:
                 print(f"    - {issue}")
 
-    def build_variants_manifest(self) -> Dict[str, List[str]]:
+    def build_variants_manifest(self) -> dict[str, list[str]]:
         """Build {model_id: [variant, ...]} from the live2d gun directory."""
         variants = defaultdict(set)
 
@@ -293,7 +286,7 @@ class AssetCollector:
                 if not src_file.is_file():
                     continue
                 name = src_file.name
-                if not (name.endswith('.model3.json') or name.endswith('.motion3.json')
+                if not (name.endswith(('.model3.json', '.motion3.json'))
                         or src_file.suffix in {'.moc3', '.png'}):
                     continue
                 dst_file = tmp_models / src_file.relative_to(GUN_LIVE2D)
@@ -415,7 +408,7 @@ class R2Config:
         )
         self.cdn_url = os.getenv('ASSETS_CDN_URL', '')
 
-    def validate(self) -> Tuple[bool, List[str]]:
+    def validate(self) -> tuple[bool, list[str]]:
         """Validate R2 configuration."""
         issues = []
 
@@ -484,7 +477,7 @@ class R2Config:
                         )
                         # S3 ETag is quoted, strip quotes
                         remote_etag = response['ETag'].strip('"')
-                        
+
                         # If ETag matches our hash, skip
                         if remote_etag == asset_file.hash_md5:
                             skipped += 1
@@ -526,7 +519,38 @@ MOTION_FIELDS = (
 )
 
 
-def build_variant_data() -> Dict[str, dict]:
+def normalise_model_key(value: str) -> str:
+    """Match the viewer's punctuation-insensitive model lookup."""
+    return re.sub(r'[^a-z0-9]', '', value.lower())
+
+
+def model_metadata(entry: dict, names: dict, costumes: dict, name_overrides: dict) -> dict:
+    """Resolve the display metadata"""
+    fit_value = entry.get('fit_gun')
+    fit_gun = '' if fit_value is None else str(fit_value)
+    gun_info = names.get(fit_gun)
+    if not gun_info and fit_gun.startswith('2') and fit_gun[1:].isdigit():
+        base_id = str(int(fit_gun[1:] or '0'))
+        gun_info = names.get(base_id)
+
+    code = entry['code']
+    directory = entry['directory']
+    costume = costumes.get(directory.lower()) or costumes.get(code.lower())
+    if not costume:
+        costume = costumes.get(re.sub(r'mod(?=_\d)', '', code.lower()))
+
+    raw_name = (gun_info or {}).get('en_name', '')
+    gun_name = name_overrides.get(raw_name, raw_name)
+    if re.search(r'Mod$|Mod_\d+$', code, re.IGNORECASE):
+        gun_name += ' MOD3'
+
+    metadata = {'gunName': gun_name}
+    if costume:
+        metadata['costumeName'] = name_overrides.get(costume, costume)
+    return metadata
+
+
+def build_variant_data() -> dict[str, dict]:
     """Build one self-contained payload per model directory and variant.
 
     Keyed by the R2 object key, so a consumer that knows only the asset base URL can
@@ -540,6 +564,12 @@ def build_variant_data() -> Dict[str, dict]:
     motions = load('motions.json')
     voice_rows = load('voice.json')
     variants = load('variants.json')
+    aliases = load('aliases.json')
+    names = load('names.json')
+    costumes = load('costumes.json')
+    name_overrides = load('name-overrides.json')
+    render_overrides = load('live2d-overrides.json')
+    censor_rules = load('censor.json')
 
     motion_by_id = {m['id']: m for m in motions}
     voice_by_id = {
@@ -562,6 +592,18 @@ def build_variant_data() -> Dict[str, dict]:
     for directory, entries in by_directory.items():
         primary = entries[0]
         motion_ids = sorted({i for e in entries for i in (e.get('motions') or [])})
+        metadata = model_metadata(primary, names, costumes, name_overrides)
+        model_keys = {
+            normalise_model_key(primary['code']),
+            normalise_model_key(re.sub(r'_\d+$', '', primary['code'])),
+            normalise_model_key(directory),
+            normalise_model_key(metadata['gunName']),
+            normalise_model_key(metadata.get('costumeName', '')),
+        }
+        model_aliases = sorted(
+            alias for alias, target in aliases.items()
+            if normalise_model_key(target) in model_keys
+        )
 
         for variant in variants.get(directory, []):
             motion_data = {}
@@ -585,6 +627,10 @@ def build_variant_data() -> Dict[str, dict]:
                     'code': primary['code'],
                     'directory': directory,
                     'motions': motion_ids,
+                    **metadata,
+                    'aliases': model_aliases,
+                    'renderOverride': render_overrides.get(primary['code'], {}).get(variant, {}),
+                    'censorParts': censor_rules.get(primary['code'], {}).get(variant, []),
                 },
                 'variant': variant,
                 'motionData': motion_data,

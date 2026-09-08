@@ -38,9 +38,9 @@
         }
     });
 
-    // Background manipulation owns pinch gestures while its move mode is active.
+    // Two-finger model zoom is always available; background move mode temporarily owns the gesture.
     $effect(() => {
-        controller?.setPinchZoomEnabled(!isBgMoveMode && !displayOnly);
+        controller?.setPinchZoomEnabled(!isBgMoveMode);
     });
 
     $effect(() => {
@@ -167,7 +167,7 @@
 
 <canvas
     bind:this={canvas}
-    class="fixed top-1/2 left-1/2 block -translate-x-1/2 -translate-y-1/2 touch-none"
+    class="absolute inset-0 block h-full w-full touch-none"
     class:opacity-100={controller?.state.loading === ModelLoadingState.READY}
     class:opacity-0={controller?.state.loading !== ModelLoadingState.READY}
     class:transition-opacity={true}

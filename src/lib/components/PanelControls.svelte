@@ -1,8 +1,11 @@
 <script lang="ts">
-    import { uiState, controller } from '$lib/stores/gun-page';
+    import { uiState } from '$lib/stores/gun-page';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
     import MorphingChevron from '$lib/components/MorphingChevron.svelte';
-    import { Move, Plus, Minus, RotateCcw, ImageUp, Trash2 } from '@lucide/svelte';
+    import { Move, Plus, Minus, RotateCcw, Trash2 } from '@lucide/svelte';
     import type BackgroundManager from '$lib/components/BackgroundManager.svelte';
+
+    const controller = getControllerContext();
 
     let {
         bgHasImage = false,

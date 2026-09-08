@@ -1,11 +1,11 @@
 <script lang="ts">
     import {
-        controller,
         isCaptionDetached,
         modelNames,
         selectedCharacterEntry,
         uiState,
     } from '$lib/stores/gun-page';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
     import { buildWikiLink } from '$lib/shareLinks';
     import MotionGrid from '$lib/components/MotionGrid.svelte';
     import DetachableCaption from '$lib/components/DetachableCaption.svelte';
@@ -13,7 +13,9 @@
     import { Checkbox } from '$lib/components/ui/checkbox';
     import { Label } from '$lib/components/ui/label';
     import { ExternalLink, SlidersHorizontal, Volume2, VolumeX } from '@lucide/svelte';
-    import { DEFAULT_VOLUME, amplitudeToSlider, sliderToAmplitude } from '$lib/initParams';
+    import { DEFAULT_VOLUME, amplitudeToSlider, sliderToAmplitude } from '$lib/urlSchema';
+
+    const controller = getControllerContext();
 
     let {
         onPlayMotion,

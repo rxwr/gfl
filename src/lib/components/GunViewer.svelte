@@ -2,7 +2,8 @@
     import { onDestroy, untrack } from 'svelte';
     import GunLive2D from '$lib/components/GunLive2D.svelte';
     import { Live2DController, ModelLoadingState } from '$lib/live2d/Live2DController.svelte';
-    import { applyInitState, hasPlacement, type InitParams } from '$lib/initParams';
+    import { applyInitState, hasPlacement } from '$lib/initParams';
+    import type { InitParams } from '$lib/urlSchema';
     import type { Live2DModelIndex } from '$lib/model-data/live2d';
 
     let {

@@ -3,6 +3,7 @@ import { Graphics } from 'pixi.js';
 // Dynamic import used for Live2DModel to avoid SSR crashes regarding 'document'
 import type { Live2DModel } from 'untitled-pixi-live2d-engine';
 import { Spring } from './spring';
+import type { Live2DCharacterEntry } from './types';
 import live2dOverrides from '../data/live2d-overrides.json';
 
 export const ZOOM_MIN = -20;
@@ -32,13 +33,6 @@ interface VoiceData {
     char_code: string;
     voice_key: string;
     caption: string;
-}
-
-interface CharacterEntry {
-    id: number;
-    code: string;
-    directory: string;
-    motions: number[]; // List of motion IDs
 }
 
 // Internal structure types for untitled-pixi-live2d-engine
@@ -109,7 +103,6 @@ export interface Live2DState {
     volume: number; // Linear amplitude for voice lines, 0..1. The UI slider is its square root.
     muted: boolean; // Silences playback without disturbing the chosen volume
     showHitboxDebug: boolean;
-    loadedVoiceKeys: Set<string>;
     groupAudioState: Record<string, boolean>; // Cache for UI: "groupName:index" -> isLoaded
     isMoveMode: boolean; // Move/drag mode toggle
     isAlwaysFocus: boolean; // Always-on focus tracking toggle
@@ -168,7 +161,6 @@ export class Live2DController {
         volume: 0.25, // A centred slider, since position is squared to reach amplitude
         muted: false,
         showHitboxDebug: false,
-        loadedVoiceKeys: new Set(),
         groupAudioState: {},
         isMoveMode: false,
         isAlwaysFocus: false,
@@ -189,6 +181,7 @@ export class Live2DController {
     private normalVoiceMap: Record<number, VoiceData> = {}; // Fallback for idle-only damaged variants
     private currentCharacterCode: string = '';
     private currentVariant: string = '';
+    private currentRenderOverride: Live2DCharacterEntry['renderOverride'];
     private assetBaseUrl: string = '/assets';
     private fileToMotionId: Record<string, number> = {}; // MotionFile -> MotionID mapping
 
@@ -204,6 +197,8 @@ export class Live2DController {
     private zoomSpring: Spring;
 
     private resizeObserver: ResizeObserver | null = null;
+    private resizeFrame: number | null = null;
+    private autoFitOnResize = false;
 
     private gestureManager: any = null;
     private pinchZoomEnabled = true;
@@ -237,7 +232,7 @@ export class Live2DController {
 
         this.cubism4Promise = this.initializeCubism4();
 
-        window.addEventListener('resize', this.handleResize);
+        window.addEventListener('resize', this.handleCanvasResize);
 
         this.initPromise = this.initPixi();
         // Rejection is surfaced by whoever awaits initPromise, this only stops the
@@ -265,12 +260,14 @@ export class Live2DController {
         }
 
         const dpr = window.devicePixelRatio || 1;
+        const { width, height } = this.getCanvasSize();
         await this.app.init({
             canvas: this.canvas,
-            width: window.innerWidth,
-            height: window.innerHeight,
+            width,
+            height,
             resolution: dpr * 2,
-            autoDensity: true,
+            // CSS owns the canvas's displayed size. Pixi only scales its backing buffer.
+            autoDensity: false,
             antialias: false,
             backgroundAlpha: 0,
             preference: 'webgl',
@@ -287,13 +284,18 @@ export class Live2DController {
                 stroke: { color: 0x000000, width: 4 },
                 align: 'center',
                 wordWrap: true,
-                wordWrapWidth: window.innerWidth * 0.8,
+                wordWrapWidth: width * 0.8,
             },
         });
         this.captionText.anchor.set(0.5, 1);
         this.captionText.visible = false;
         this.app.stage.addChild(this.captionText);
         this.updateCaptionLayout();
+
+        if (typeof ResizeObserver !== 'undefined') {
+            this.resizeObserver = new ResizeObserver(this.handleCanvasResize);
+            this.resizeObserver.observe(this.canvas);
+        }
 
     }
 
@@ -306,34 +308,45 @@ export class Live2DController {
         }
     }
 
-    private handleResize = () => {
-        if (!this.app.renderer) return;
+    private getCanvasSize() {
+        const rect = this.canvas.getBoundingClientRect();
+        return {
+            width: Math.max(1, rect.width || this.canvas.clientWidth),
+            height: Math.max(1, rect.height || this.canvas.clientHeight),
+        };
+    }
 
-        const newWidth = window.innerWidth;
-        const newHeight = window.innerHeight;
+    private handleResize = (): boolean => {
+        if (!this.app.renderer) return false;
 
-        if (newWidth !== this.app.renderer.width || newHeight !== this.app.renderer.height) {
-            this.app.renderer.resize(newWidth, newHeight);
+        const { width, height } = this.getCanvasSize();
+
+        if (width !== this.app.screen.width || height !== this.app.screen.height) {
+            this.app.renderer.resize(width, height);
 
             this.updateCaptionLayout();
+            return true;
         }
+
+        return false;
     };
 
-    // Refitting recomputes the tuned placement for the new size, so it must not run where a
-    // viewer can pan or zoom, which it would discard
-    private handleAutoFit = () => {
-        if (!this.app.renderer || !this.model) return;
-
-        this.handleResize();
-        this.fitModelToScreen();
+    private handleCanvasResize = () => {
+        if (this.resizeFrame !== null) return;
+        this.resizeFrame = requestAnimationFrame(() => {
+            this.resizeFrame = null;
+            if (!this.app.renderer) return;
+            const resized = this.handleResize();
+            if (!resized) return;
+            if (this.autoFitOnResize && this.model) this.fitModelToScreen();
+            this.app.render();
+        });
     };
 
-    // An embedded canvas is resized by its parent page, which fires no window resize event
+    // Refitting is optional because it discards a viewer's explicit pan/zoom placement. Renderer
+    // resizing itself is always observed so a standalone canvas follows its container.
     public setAutoFitOnResize(enabled: boolean) {
-        if (!enabled || this.resizeObserver || typeof ResizeObserver === 'undefined') return;
-
-        this.resizeObserver = new ResizeObserver(this.handleAutoFit);
-        this.resizeObserver.observe(this.canvas);
+        this.autoFitOnResize = enabled;
     }
 
     private updateCaptionLayout() {
@@ -362,14 +375,7 @@ export class Live2DController {
     private startRendering() {
         this.app.ticker.add((ticker) => {
             this.zoomSpring.update(ticker.deltaTime);
-
-            if (this.model) {
-                const zoomValue = this.directZoom !== null ? this.directZoom : this.zoomSpring.current;
-                // Final Scale = Base (Fit to Screen) * Default (Layout.Scale) * UserOffset (Spring/Direct)
-                const userScaleFactor = Math.pow(ZOOM_BASE, zoomValue);
-                const targetScale = this.baseScale * this.defaultZoom * userScaleFactor;
-                this.model.scale.set(targetScale, targetScale);
-            }
+            this.applyModelScale();
 
             if (this.captionText) {
                 if (
@@ -402,8 +408,18 @@ export class Live2DController {
         });
     }
 
+    private applyModelScale() {
+        if (!this.model) return;
+
+        const zoomValue = this.directZoom !== null ? this.directZoom : this.zoomSpring.current;
+        // Final Scale = Base (Fit to Screen) * Default (Layout.Scale) * UserOffset (Spring/Direct)
+        const userScaleFactor = Math.pow(ZOOM_BASE, zoomValue);
+        const targetScale = this.baseScale * this.defaultZoom * userScaleFactor;
+        this.model.scale.set(targetScale, targetScale);
+    }
+
     async loadCharacter(
-        entry: CharacterEntry,
+        entry: Live2DCharacterEntry,
         variant: string = 'normal',
         motionData?: any,
         voiceData?: any,
@@ -442,7 +458,6 @@ export class Live2DController {
             this.state.isMotionPlaying = false;
             this.state.motionProgress = 0;
             this.state.caption = null;
-            this.state.loadedVoiceKeys = new Set();
             this.state.groupAudioState = {};
             this.motionStartTime = 0;
             this.motionDuration = 0;
@@ -499,6 +514,7 @@ export class Live2DController {
             this.modelUrl = modelUrl;
             this.currentCharacterCode = entry.code;
             this.currentVariant = variant;
+            this.currentRenderOverride = entry.renderOverride;
 
             this.extractDefaultZoom();
 
@@ -685,7 +701,7 @@ export class Live2DController {
 
     }
 
-    private async loadMotionData(entry: CharacterEntry, motionData?: any) {
+    private async loadMotionData(entry: Live2DCharacterEntry, motionData?: any) {
         if (!motionData) {
             throw new Error('Motion data not provided by server');
         }
@@ -705,7 +721,7 @@ export class Live2DController {
             this.motionMap[motion.id] = motion;
 
             // Build file -> motion ID map for onMotionStart lookup
-            // motions.json stores: "motions/touch_1.mtn"
+            // Motion metadata stores: "motions/touch_1.mtn"
             // model3.json uses: "motions/touch_1.motion3.json"
             // Convert to .motion3.json format for lookup
             if (motion.motion_name) {
@@ -929,7 +945,7 @@ export class Live2DController {
             interact(canvasElement)
                 .gesturable({})
                 .on('gesturestart', (event: any) => {
-                    if (!this.model || !this.state.isMoveMode || !this.pinchZoomEnabled) {
+                    if (!this.model || !this.pinchZoomEnabled) {
                         event.preventDefault();
                         return;
                     }
@@ -938,7 +954,7 @@ export class Live2DController {
                     pinchStartScaleMultiplier = this.getCurrentZoom();
                 })
                 .on('gesturemove', (event: any) => {
-                    if (!this.model || !this.state.isMoveMode || !this.pinchZoomEnabled || !isGestureActive) return;
+                    if (!this.model || !this.pinchZoomEnabled || !isGestureActive) return;
 
                     // No limits here - model can zoom to any level, only UI slider has limits
                     const scaleFactor = Math.pow(ZOOM_BASE, pinchStartScaleMultiplier);
@@ -1209,29 +1225,15 @@ export class Live2DController {
     }
 
     private async preloadAllVoiceLines() {
-        const promises: Promise<void>[] = [];
-
-        for (const voice of Object.values(this.voiceMap)) {
-            if (voice.voice_key) {
+        const loads = Object.values(this.voiceMap)
+            .filter((voice) => voice.voice_key)
+            .map(async (voice) => {
                 const url = this.getAudioUrl(voice.char_code, voice.voice_key);
+                await this.loadAudio(url);
+                this.updateGroupAudioState(voice.voice_key);
+            });
 
-                const voiceKey = voice.voice_key;
-                this.loadAudio(url)
-                    .then(() => {
-                        this.state.loadedVoiceKeys.add(voiceKey);
-                        this.updateGroupAudioState(voiceKey);
-                    })
-                    .catch(() => { });
-
-                promises.push(
-                    this.loadAudio(url)
-                        .then(() => { })
-                        .catch(() => { }),
-                );
-            }
-        }
-
-        await Promise.allSettled(promises);
+        await Promise.allSettled(loads);
     }
 
     private updateGroupAudioState(loadedKey: string) {
@@ -1255,41 +1257,6 @@ export class Live2DController {
                     this.state.groupAudioState[key] = true;
                 }
             }
-        }
-    }
-
-    private async playVoice(voiceKey: string) {
-        this.stopAudio();
-
-        if (!voiceKey) {
-            return;
-        }
-
-        try {
-            const url = this.getAudioUrl('', voiceKey);
-            const blobUrl = await this.loadAudio(url);
-
-            if (this.currentAudio) {
-                this.currentAudio.pause();
-                this.currentAudio = null;
-            }
-
-            const audio = new Audio(blobUrl);
-            this.currentAudio = audio;
-
-            try {
-                await audio.play();
-            } catch (e) {
-                // Silently ignore autoplay failures
-            }
-
-            audio.onended = () => {
-                if (this.currentAudio === audio) {
-                    this.currentAudio = null;
-                }
-            };
-        } catch (err) {
-            // Silently ignore voice playback errors
         }
     }
 
@@ -1795,13 +1762,14 @@ export class Live2DController {
 
         if (!width || !height) {
             this.baseScale = 1.0;
+            this.defaultZoom = 1.0;
+            this.applyModelScale();
             return;
         }
 
-        // Use logical display dimensions scaled by 2 to account for the fixed resolution multiplier
-        // This balances the fit across all device pixel ratios
-        const canvasWidth = this.canvas.clientWidth * 2;
-        const canvasHeight = this.canvas.clientHeight * 2;
+        // Pixi's screen and model positions use logical CSS pixels; renderer resolution alone
+        // controls the number of physical pixels used to draw them.
+        const { width: canvasWidth, height: canvasHeight } = this.getCanvasSize();
 
         const scaleX = canvasWidth / width;
         const scaleY = canvasHeight / height;
@@ -1809,10 +1777,8 @@ export class Live2DController {
         // Multiplied by 0.85 for breathing room (padding)
         let fitScale = Math.min(scaleX, scaleY) * 0.85;
 
-        // Initialize center variables using logical display dimensions, not internal PIXI resolution
-        // The canvas is rendered at 2x resolution but displayed at 1x, so position at logical center
-        let centerX = window.innerWidth / 2;
-        let centerY = window.innerHeight / 2;
+        let centerX = canvasWidth / 2;
+        let centerY = canvasHeight / 2;
 
         if (displacement) {
             centerX += displacement.x ?? 0;
@@ -1828,7 +1794,9 @@ export class Live2DController {
                 const originX = canvasInfo.CanvasOriginX;
                 const originY = canvasInfo.CanvasOriginY;
 
-                const manualOverride = (live2dOverrides as any)[this.currentCharacterCode]?.[this.currentVariant];
+                const manualOverride =
+                    this.currentRenderOverride ??
+                    (live2dOverrides as any)[this.currentCharacterCode]?.[this.currentVariant];
 
                 if (manualOverride && typeof manualOverride.scale === 'number') {
                     fitScale *= manualOverride.scale;
@@ -1866,17 +1834,20 @@ export class Live2DController {
         model.position.set(centerX, centerY);
 
         // Used as the baseline frequency for zoom
-        this.baseScale = fitScale * 0.5;
+        this.baseScale = fitScale;
         this.defaultZoom = 1.0;
+        this.applyModelScale();
     }
 
     cleanup() {
         if (typeof window !== 'undefined') {
-            window.removeEventListener('resize', this.handleResize);
+            window.removeEventListener('resize', this.handleCanvasResize);
         }
         this.removeWindowInteractionListeners();
         this.resizeObserver?.disconnect();
         this.resizeObserver = null;
+        if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
+        this.resizeFrame = null;
         if (this.gestureManager) {
             this.gestureManager.destroy();
             this.gestureManager = null;
@@ -1936,11 +1907,6 @@ export class Live2DController {
         } catch (e) {
             return [];
         }
-    }
-
-    logParameterValues() {
-        const params = this.getAvailableParameters();
-        return params;
     }
 
     private originalIdleGroup: string | null = null;
@@ -2153,9 +2119,11 @@ export class Live2DController {
      */
     resetPartOpacities() {
         if (!this.model) return;
-        this.state.parts.forEach((part) => {
-            this.setPartOpacity(part.id, 1);
-        });
+        const coreModel = this.model.internalModel.coreModel as any;
+        for (const part of this.state.parts) {
+            coreModel.setPartOpacityByIndex?.(part.index, 1);
+        }
+        this.refreshPartsState();
     }
 
     /**
@@ -2278,6 +2246,7 @@ export class Live2DController {
         this.voiceMap = {};
         this.fileToMotionId = {};
         this.currentCharacterCode = '';
+        this.currentRenderOverride = undefined;
         this.highlightedPartId = null;
     }
 

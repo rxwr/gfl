@@ -8,7 +8,7 @@
         <script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/pixi.js@8/dist/pixi.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/untitled-pixi-live2d-engine@1.3.5/dist/cubism.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.4.0/dist/viewer.external.js"></script>
+        <script src="https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.5.0/dist/viewer.external.js"></script>
 
         <style>
             body {
@@ -20,8 +20,8 @@
 
             canvas {
                 display: block;
-                width: 100vw;
-                height: 100vh;
+                width: 100%;
+                height: 100%;
             }
 
             #panel {
@@ -64,13 +64,14 @@
         <script>
             const { Live2DController } = GflLive2D;
 
-            const CDN = 'https://rawcdn.githack.com/GFL-Live2D/dump/0f4144f4bec65c788b5696e35643e4e657d36b0d';
+            const CDN = 'https://rawcdn.githack.com/GFL-Live2D/dump/527aac9245c06444d5d0259be843740915b715fd';
             const DIRECTORY = 'm4a1mod';
             const VARIANT = 'normal';
 
             const status = document.getElementById('status');
             const panel = document.getElementById('panel');
             const controller = new Live2DController(document.getElementById('stage'));
+            controller.setAutoFitOnResize(true);
 
             (async () => {
                 const url = `${CDN}/models/${DIRECTORY}/${VARIANT}/${DIRECTORY}.data.json`;

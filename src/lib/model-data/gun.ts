@@ -61,7 +61,17 @@ export async function loadGunData() {
 }
 
 interface VariantData {
-    entry: { id: number; code: string; directory: string; motions: number[] };
+    entry: {
+        id: number;
+        code: string;
+        directory: string;
+        motions: number[];
+        gunName?: string;
+        costumeName?: string;
+        aliases?: string[];
+        renderOverride?: { x?: number; y?: number; scale?: number; origin?: boolean };
+        censorParts?: string[];
+    };
     variant: string;
     motionData: Record<number, MotionData>;
     voiceData: Record<number, VoiceData>;

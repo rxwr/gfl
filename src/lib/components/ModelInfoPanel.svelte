@@ -34,7 +34,6 @@
             subdomainMode: $subdomainMode,
             subdomain: $subdomain,
             variant: currentDisplayVariant,
-            hideUI: false,
         });
         if (!copied) return;
 
@@ -96,7 +95,7 @@
                     <!-- Copy Link Button (Inline with title, centered vertically) -->
                     <button
                         onclick={handleCopyLink}
-                        class="text-foreground-tertiary hover:text-foreground bg-background-secondary/50 hover:bg-background-tertiary flex h-9 w-9 flex-shrink-0 items-center justify-center self-center rounded-lg transition-all duration-200 active:scale-95"
+                        class="text-foreground-tertiary hover:text-foreground bg-background-secondary/50 hover:bg-background-tertiary flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-lg transition-all duration-200 active:scale-95"
                         title="Copy direct link"
                         aria-label="Copy direct link"
                     >

@@ -3,9 +3,11 @@
 Every setting the viewer accepts on load. Both entry points read the same parameters: the full app
 with its panels, and display-only mode (`?only=`, or a path route).
 
-Parameters are read **once, on load**. Changing one afterwards needs a reload. The viewer rewrites
-its own query as you browse, so the model and variant you end on are always shareable, but the
-settings below are not written back.
+Parameters are read **once, on load**, then consumed into viewer state. Changing one in the address
+bar afterwards needs a reload. On the full dashboard, later model or variant changes rewrite the
+query from the control-panel state. Selection and persistent presentation state remain shareable;
+control-state inputs such as framing, focus, captions, volume and background are removed rather
+than mirrored back into the URL.
 
 ## Selection
 
@@ -124,4 +126,5 @@ https://pa15.example.com/?damaged&zoom=1.5&focus
 /pa-15?ui=0&zoom=1.5&y=-60&focus&volume=0
 /?only=pa-15&transparent&bg=https://cdn.example.com/room.png&bgscale=1.4&volume=25
 /pa-15/damaged?absx=300&absy=420&zoom=2
+http://gfl.localhost:8080/burning-eyed-g36c?zoom=1.35&x=120&y=-80&focus&focusweight=5&captions&volume=35&bg=%2Fparadeus.png&bgscale=1.4
 ```

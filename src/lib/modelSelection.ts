@@ -18,7 +18,6 @@ export interface CopyLinkOptions {
     subdomainMode: boolean;
     subdomain: string;
     variant: string;
-    hideUI: boolean;
 }
 
 // Resolves false when the clipboard is unavailable, so callers can skip the copied indicator

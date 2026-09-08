@@ -4,8 +4,7 @@
     import { loadSingleModelData } from '$lib/model-data/gun';
     import { resolveModel } from '$lib/modelResolve';
     import { resolveVariant } from '$lib/model-data/variantPick';
-    import { flagEnabled, requestedVariant } from '$lib/variantQuery';
-    import { readInitParams } from '$lib/initParams';
+    import { flagEnabled, readInitParams, requestedVariant, URL_PARAM } from '$lib/urlSchema';
     import type { Live2DModelIndex } from '$lib/model-data/live2d';
 
     let { models, aliases, assetBaseUrl, target, params } = $props<{
@@ -18,7 +17,7 @@
 
     // Embeds name one model, so a miss is an error rather than a substitution
     const model = $derived(target ? resolveModel(models, target, aliases) : null);
-    const transparent = $derived(flagEnabled(params, 'transparent'));
+    const transparent = $derived(flagEnabled(params, URL_PARAM.transparent));
     const init = $derived(readInitParams(params));
 
     const resolveError = $derived(

@@ -2,6 +2,7 @@
 
 Regenerates the JSON metadata under `src/lib/data/` from game files, and validates the model set.
 Paths are resolved in `paths.py` relative to the project root.
+Manually edit aliases.json, censor.json, live2d-overrides.json and name-overrides.json
 
 ## Setup
 
@@ -13,12 +14,15 @@ symlink it). Dependencies are declared in `pyproject.toml` and resolved from `uv
 submodule, so initialise it first (`git submodule update --init`). Only its `utils/format_stc.py` is
 used and that is pure stdlib, so nothing from the submodule needs installing.
 
-`extract_all_audio.py` uses [vgmstream](https://vgmstream.org/) to decode `.acb.bytes` voice banks.
-Install the CLI and make sure `vgmstream-cli` is on `PATH`:
+`extract_all_audio.py` uses [vgmstream](https://vgmstream.org/) to decode `.acb.bytes` voice banks,
+then FFmpeg to convert the decoded WAV files to the configured OGG output. Install both CLIs and
+make sure `vgmstream-cli` and `ffmpeg` are on `PATH`:
 
 ```bash
 winget install vgmstream.vgmstream   # Windows
+winget install Gyan.FFmpeg           # Windows
 brew install vgmstream               # macOS
+brew install ffmpeg                   # macOS
 ```
 
 Other platforms: grab a build from [the releases page](https://github.com/vgmstream/vgmstream/releases).
@@ -40,25 +44,24 @@ uv run scripts/convert_unity_live2d.py  # convert Unity Live2D exports into Cubi
 
 ### `extract_live2d.py`
 
-Character definitions from STC 5014. Emits `live2d.json` (id, code, skin, fit_gun).
+Character definitions from STC 5014. Generates `live2d.json` (id, code, skin, fit_gun).
 
 ### `extract_voice_map.py`
 
 Motion-to-voice mappings with captions, from STC 5037 plus
-`Assets/Resources/dabao/profilesconfig/NewCharacterVoice.txt`. Emits `motions.json` and `voice.json`.
+`Assets/Resources/dabao/profilesconfig/NewCharacterVoice.txt`. Generates `motions.json` and `voice.json`.
 
 ### `extract_gun_names.py`
 
-Gun display names from STC 5005, mapping `fit_gun` (from `live2d.json`) to `en_name`. Emits
-`names.json`.
+Gun display names from STC 5005, mapping `fit_gun` (from `live2d.json`) to `en_name`. Generates `names.json`.
 
 ### `extract_skin_names.py`
 
 Costume display names, joining `Assets/Resources/dabao/table/skin.txt` against skin IDs parsed from
-directory names under `live2dnew/gun/`. Emits `costumes.json`.
+directory names under `live2dnew/gun/`. Generates `costumes.json`.
 
 Coverage is limited to skins with a directory present under `live2dnew/gun/`. Skins without a
-matching Live2D asset are skipped, reported as warnings, and fall back to "Neural Upgrade" in the UI.
+matching Live2D asset are skipped and reported as warnings; those models keep no costume name.
 
 ### `extract_all_audio.py`
 
@@ -73,7 +76,7 @@ uv run scripts/extract_all_audio.py [CHAR_ID]
 
 ### `sync_assets_r2.py`
 
-Collects Live2D models and audio, validates them, and emits `variants.json`. With no mode flag it
+Collects Live2D models and audio, validates them, and generates `variants.json`. With no mode flag it
 runs a dry inventory.
 
 ```bash
@@ -82,11 +85,13 @@ uv run scripts/sync_assets_r2.py --copy    # copy into static/assets/
 uv run scripts/sync_assets_r2.py --upload  # upload to the R2 bucket
 ```
 
-`--upload` skips files already present in the bucket, so re-runs only send what changed.
+Model assets already present in the bucket are skipped. Generated data payloads are uploaded again
+so metadata-only changes are not hidden by an existing model file.
 
-Both modes also emit `models/<directory>/<variant>/<directory>.data.json`, holding the entry stub
-plus that variant's motion and voice rows. The viewer fetches these at runtime, so this step is
-required before the site can load a model, whichever mode you use.
+Both modes also emit `models/<directory>/<variant>/<directory>.data.json`. Each self-contained file
+holds the resolved character and costume names, that character's aliases, render override and
+censor-part list, plus the variant's motion and voice rows. The viewer fetches these at runtime, so
+this step is required before the site can load a model, whichever mode you use.
 
 Configuration comes from `.env` at project root: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY`, `R2_SECRET`,
 `R2_BUCKET`, `ASSETS_CDN_URL`. `R2_ENDPOINT` is optional and defaults to the account's

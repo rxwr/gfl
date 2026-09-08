@@ -21,5 +21,4 @@ export const env = {
 };
 
 // Pinned to a commit so a push to the mirror cannot change a deployed build
-export const PUBLIC_MIRROR_URL =
-    'https://rawcdn.githack.com/GFL-Live2D/dump/0f4144f4bec65c788b5696e35643e4e657d36b0d';
+export const PUBLIC_MIRROR_URL = 'https://rawcdn.githack.com/GFL-Live2D/dump/527aac9245c06444d5d0259be843740915b715fd';

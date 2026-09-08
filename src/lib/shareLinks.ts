@@ -1,5 +1,6 @@
 import type { Live2DModelIndex } from '$lib/model-data/live2d';
 import { displayVariant, pathSlug, shareLabel, shareQueryLabel } from '$lib/modelResolve';
+import { URL_PARAM } from '$lib/urlSchema';
 
 // Where the viewer is served from
 interface Origin {
@@ -17,11 +18,10 @@ interface Selection {
     hideUI?: boolean;
     transparent?: boolean;
     only?: boolean;
-    carry?: URLSearchParams;
     readable?: boolean;
 }
 
-export type ShareContext = Origin & Pick<Selection, 'variant' | 'hideUI'>;
+export type ShareContext = Origin & Pick<Selection, 'variant'>;
 export type EmbedContext = Origin & Pick<Selection, 'variant' | 'transparent' | 'readable'>;
 
 // A proxy may hide the browser's hostname from the server, so the apex is trusted over it
@@ -45,18 +45,13 @@ function viewerOrigin(entry: Live2DModelIndex, ctx: Origin): string {
 // the flags are appended bare, and a readable query trades + back for the space it encoded.
 export function buildQuery(opts: Selection): string {
     const params = new URLSearchParams();
-    if (opts.model) params.set('model', shareQueryLabel(opts.model));
-    if (opts.hideUI) params.set('ui', '0');
-
-    // A valueless key is a variant, which is rewritten from state rather than carried over
-    for (const [key, value] of opts.carry ?? []) {
-        if (value && !params.has(key)) params.append(key, value);
-    }
+    if (opts.model) params.set(URL_PARAM.model, shareQueryLabel(opts.model));
+    if (opts.hideUI) params.set(URL_PARAM.ui, '0');
 
     const bare: string[] = [];
-    if (opts.only) bare.push('only');
+    if (opts.only) bare.push(URL_PARAM.only);
     if (opts.variant && opts.variant !== 'normal') bare.push(displayVariant(opts.variant));
-    if (opts.transparent) bare.push('transparent');
+    if (opts.transparent) bare.push(URL_PARAM.transparent);
 
     const encoded = opts.readable
         ? params.toString().replace(/\+/g, ' ')
@@ -113,7 +108,6 @@ export function buildShareLink(entry: Live2DModelIndex, ctx: ShareContext): stri
     const query = buildQuery({
         model: ctx.subdomainMode ? undefined : entry,
         variant: ctx.variant,
-        hideUI: ctx.hideUI,
     });
 
     return `${viewerOrigin(entry, ctx)}/${query ? `?${query}` : ''}`;

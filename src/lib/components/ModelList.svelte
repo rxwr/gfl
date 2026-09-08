@@ -37,6 +37,8 @@
     let showTopIndicator = $state(false);
     let showBottomIndicator = $state(false);
     let resizeObserver: ResizeObserver | undefined;
+    let scrollFrame: number | undefined;
+    let indicatorFrame: number | undefined;
 
     // Roving tabindex: the list is one tab stop and arrow keys move within it, so tabbing past
     // the list does not mean stepping through every row.
@@ -157,24 +159,47 @@
         checkScrollPosition();
     }
 
-    // Scroll to top whenever the search query changes, so new results are visible
+    function scheduleSelectionScroll() {
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+        scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = undefined;
+            scrollToSelected();
+            checkScrollPosition();
+        });
+    }
+
+    function scheduleIndicatorCheck() {
+        if (indicatorFrame !== undefined) cancelAnimationFrame(indicatorFrame);
+        indicatorFrame = requestAnimationFrame(() => {
+            indicatorFrame = undefined;
+            checkScrollPosition();
+        });
+    }
+
+    let previousSearchQuery = $searchQuery;
+
+    // A changed search owns the scroll position; selection changes own it otherwise.
     $effect(() => {
-        $searchQuery;
-        scrollContainer?.scrollTo({ top: 0, behavior: 'smooth' });
+        const query = $searchQuery;
+        if (query === previousSearchQuery) return;
+        previousSearchQuery = query;
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+        scrollFrame = requestAnimationFrame(() => {
+            scrollFrame = undefined;
+            scrollContainer?.scrollTo({ top: 0 });
+            checkScrollPosition();
+        });
     });
 
     $effect(() => {
         if ($selectedModel) {
-            setTimeout(() => {
-                scrollToSelected();
-                checkScrollPosition();
-            }, 100);
+            scheduleSelectionScroll();
         }
     });
 
     $effect(() => {
         $filteredModels;
-        setTimeout(checkScrollPosition, 100);
+        scheduleIndicatorCheck();
     });
 
     onMount(() => {
@@ -189,6 +214,8 @@
 
     onDestroy(() => {
         if (resizeObserver) resizeObserver.disconnect();
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+        if (indicatorFrame !== undefined) cancelAnimationFrame(indicatorFrame);
         if (typeof window !== 'undefined') {
             window.removeEventListener('resize', checkScrollPosition);
         }
@@ -270,7 +297,7 @@
                             {#if $sortBy === 'name'}
                                 <div class="model-cell flex shrink-0 items-center px-3">
                                     <div class="text-foreground-secondary text-xs font-semibold">
-                                        <TextScroller text={model.costumeName} />
+                                        <TextScroller text={model.costumeName ?? ''} />
                                     </div>
                                 </div>
                                 <div class="bg-border h-4 w-px"></div>
@@ -288,7 +315,7 @@
                                 <div class="bg-border h-4 w-px"></div>
                                 <div class="model-cell flex min-w-0 flex-1 items-center px-3">
                                     <div class="text-foreground-secondary text-xs font-semibold">
-                                        <TextScroller text={model.costumeName} />
+                                        <TextScroller text={model.costumeName ?? ''} />
                                     </div>
                                 </div>
                             {/if}

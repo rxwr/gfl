@@ -3,7 +3,9 @@
     import { Checkbox } from '$lib/components/ui/checkbox';
     import { Separator } from '$lib/components/ui/separator';
     import { ModelLoadingState } from '$lib/live2d/Live2DController.svelte';
-    import { controller } from '$lib/stores/gun-page';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
+
+    const controller = getControllerContext();
 
     // Setup parameter polling when follow is enabled
     $effect(() => {

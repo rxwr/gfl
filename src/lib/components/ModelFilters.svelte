@@ -8,6 +8,7 @@
     import { onDestroy } from 'svelte';
     import type Stats from 'stats.js';
     import { buildWikiLink } from '$lib/shareLinks';
+    import { getControllerContext } from '$lib/live2d/controllerContext';
     import {
         searchQuery,
         sortBy,
@@ -19,8 +20,9 @@
         selectedCharacterEntry,
         modelNames,
         listDensity,
-        controller,
     } from '$lib/stores/gun-page';
+
+    const controller = getControllerContext();
 
     let { onSelectModel = (modelId: string, variant: string) => {} } = $props<{
         onSelectModel?: (modelId: string, variant: string) => void;

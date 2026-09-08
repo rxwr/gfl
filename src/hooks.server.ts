@@ -1,6 +1,7 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit';
 import { building } from '$app/environment';
 import { parseTheme, routeTheme } from '$lib/theme';
+import { URL_PARAM } from '$lib/urlSchema';
 
 export const handleError: HandleServerError = ({ error, event }) => {
     console.error('[viewer error]', event.url.pathname, error);
@@ -9,7 +10,7 @@ export const handleError: HandleServerError = ({ error, event }) => {
 
 export const handle: Handle = async ({ event, resolve }) => {
     // A prerendered page is one file for every query string, so only the route's theme is baked in
-    const queryTheme = building ? null : parseTheme(event.url.searchParams.get('theme'));
+    const queryTheme = building ? null : parseTheme(event.url.searchParams.get(URL_PARAM.theme));
     const initial = queryTheme ?? routeTheme(event.route.id);
     const response = await resolve(event, {
         transformPageChunk: ({ html }) =>

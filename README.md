@@ -147,24 +147,17 @@ and overrides into each character payload.
 
 ## Using the Controller Standalone
 
-The main use is the app above: host the whole viewer with its UI. The other is to drop the model
-renderer into your own page and skip the UI entirely.
+`Live2DController` embeds the model renderer in your own page without the SvelteKit viewer UI. See
+[`CONTROLLER.md`](CONTROLLER.md) for setup, TypeScript exports, the data contract, the complete API,
+and common recipes.
 
-`Live2DController` manages a PixiJS application and an `untitled-pixi-live2d-engine` model, with no
-dependency on SvelteKit or the viewer UI. It renders and exposes motions, zoom, focus and part
-control; input bindings and any UI are yours to build.
+`bun run build:lib` writes three standalone entry files to `dist/`:
 
-`bun run build:lib` writes three standalone files to `dist/`, all committed in the release tag:
-
-- [module-example.html](https://gfl-live2d.github.io/demo/module-example.html) imports `viewer.js`,
-  an ES module bundling PixiJS and the engine.
+- [module-example.html](https://gfl-live2d.github.io/demo/module-example.html) uses the bundled ES module `viewer.js`.
 - `viewer.global.js` is the equivalent bundled IIFE for a plain script tag.
-- [global-example.html](https://gfl-live2d.github.io/demo/global-example.html) loads
-  `viewer.external.js` with plain script tags, reading PixiJS and the engine off the `PIXI` global
-  the way the Cubism SDK does.
+- [global-example.html](https://gfl-live2d.github.io/demo/global-example.html) uses `viewer.external.js` with PixiJS and the engine loaded separately.
 
-All three need Cubism Core on the page first. The GitHub Release page currently attaches
-`viewer.js`; the complete three-file output is under `dist/` in the corresponding tag.
+All three need Cubism Core on the page first.
 
 ## Licence
 

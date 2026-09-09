@@ -3,7 +3,39 @@ import { Graphics } from 'pixi.js';
 // Dynamic import used for Live2DModel to avoid SSR crashes regarding 'document'
 import type { Live2DModel } from 'untitled-pixi-live2d-engine';
 import { Spring } from './spring';
-import type { Live2DCharacterEntry } from './types';
+import type {
+    Live2DAvailableParameter,
+    Live2DBackgroundPlacement,
+    Live2DCharacterEntry,
+    Live2DFitDisplacement,
+    Live2DModelPlacement,
+    Live2DMotionVariant,
+    Live2DParameterState,
+    Live2DPartState,
+    Live2DUnmappedVoiceline,
+    Live2DZoomOptions,
+    MotionData,
+    MotionDataMap,
+    VoiceDataMap,
+} from './types';
+export type {
+    Live2DAvailableParameter,
+    Live2DBackgroundPlacement,
+    Live2DCharacterEntry,
+    Live2DFitDisplacement,
+    Live2DModelPayload,
+    Live2DModelPlacement,
+    Live2DMotionVariant,
+    Live2DParameterState,
+    Live2DPartState,
+    Live2DRenderOverride,
+    Live2DUnmappedVoiceline,
+    Live2DZoomOptions,
+    MotionData,
+    MotionDataMap,
+    VoiceData,
+    VoiceDataMap,
+} from './types';
 import live2dOverrides from '../data/live2d-overrides.json';
 
 export const ZOOM_MIN = -20;
@@ -17,22 +49,6 @@ export enum ModelLoadingState {
     LOADING = 'loading',
     READY = 'ready',
     ERROR = 'error',
-}
-
-interface MotionData {
-    id: number;
-    motion_name: string;
-    probability: number;
-    touch_area: string;
-    voice_string: string;
-    delay: number;
-    is_hurt: number;
-}
-
-interface VoiceData {
-    char_code: string;
-    voice_key: string;
-    caption: string;
 }
 
 // Internal structure types for untitled-pixi-live2d-engine
@@ -106,19 +122,8 @@ export interface Live2DState {
     groupAudioState: Record<string, boolean>; // Cache for UI: "groupName:index" -> isLoaded
     isMoveMode: boolean; // Move/drag mode toggle
     isAlwaysFocus: boolean; // Always-on focus tracking toggle
-    parameters: Array<{
-        index: number;
-        name: string;
-        value: number;
-        min: number;
-        max: number;
-        missing: boolean;
-    }>;
-    parts: Array<{
-        id: string;
-        index: number;
-        opacity: number;
-    }>;
+    parameters: Live2DParameterState[];
+    parts: Live2DPartState[];
     highlightHoveredPart: boolean; // Tint a part on the model while its label is hovered
     overriddenParams: number[]; // Indices of parameters pinned to a manual value
     isFrozen: boolean; // Suspend breath, physics, pose and focus so manual values hold still
@@ -176,9 +181,9 @@ export class Live2DController {
         useCustomInitialPositioning: true,
     });
 
-    private motionMap: Record<number, MotionData> = {};
-    private voiceMap: Record<number, VoiceData> = {};
-    private normalVoiceMap: Record<number, VoiceData> = {}; // Fallback for idle-only damaged variants
+    private motionMap: MotionDataMap = {};
+    private voiceMap: VoiceDataMap = {};
+    private normalVoiceMap: VoiceDataMap = {}; // Fallback for idle-only damaged variants
     private currentCharacterCode: string = '';
     private currentVariant: string = '';
     private currentRenderOverride: Live2DCharacterEntry['renderOverride'];
@@ -421,11 +426,11 @@ export class Live2DController {
     async loadCharacter(
         entry: Live2DCharacterEntry,
         variant: string = 'normal',
-        motionData?: any,
-        voiceData?: any,
+        motionData?: MotionDataMap,
+        voiceData?: VoiceDataMap,
         shouldResetZoom: boolean = true,
         assetBaseUrl: string = '/assets',
-        normalVoiceData?: any,
+        normalVoiceData?: VoiceDataMap,
     ): Promise<boolean> {
         const myLoadId = ++this.loadId;
 
@@ -701,7 +706,7 @@ export class Live2DController {
 
     }
 
-    private async loadMotionData(entry: Live2DCharacterEntry, motionData?: any) {
+    private async loadMotionData(entry: Live2DCharacterEntry, motionData?: MotionDataMap) {
         if (!motionData) {
             throw new Error('Motion data not provided by server');
         }
@@ -717,7 +722,7 @@ export class Live2DController {
         this.fileToMotionId = {};
 
         for (const m of Object.values(modelMotions)) {
-            const motion = m as MotionData;
+            const motion = m;
             this.motionMap[motion.id] = motion;
 
             // Build file -> motion ID map for onMotionStart lookup
@@ -738,7 +743,7 @@ export class Live2DController {
 
     }
 
-    private async loadVoiceData(modelId: string, voiceData?: any, normalVoiceData?: any) {
+    private async loadVoiceData(modelId: string, voiceData?: VoiceDataMap, normalVoiceData?: VoiceDataMap) {
         if (!voiceData) {
             throw new Error('Voice data not provided by server for model ' + modelId);
         }
@@ -809,12 +814,7 @@ export class Live2DController {
     }
 
     // Mirrors the viewer's own fit, for callers with no BackgroundManager to size the image
-    public setBackgroundPlacement(placement: {
-        x?: number;
-        y?: number;
-        scale?: number;
-        auto?: boolean;
-    }) {
+    public setBackgroundPlacement(placement: Live2DBackgroundPlacement) {
         this.bgAutoFit = placement.auto !== false;
         this.bgPlacement = placement;
         this.bgPlaced = true;
@@ -1368,7 +1368,7 @@ export class Live2DController {
         return !hasOwnVoice;
     }
 
-    getUnmappedVoicelines(): Array<{ motionId: number; voice_key: string; caption: string }> {
+    getUnmappedVoicelines(): Live2DUnmappedVoiceline[] {
         const unmappedMap = new Map<string, { motionId: number; voice_key: string; caption: string }>();
 
         for (const [motionIdStr, voice] of Object.entries(this.voiceMap)) {
@@ -1429,7 +1429,7 @@ export class Live2DController {
         return this.motionMetadata[groupName]?.length ?? 0;
     }
 
-    getMotionVariants(groupName: string): Array<{ index: number; label: string }> {
+    getMotionVariants(groupName: string): Live2DMotionVariant[] {
         const count = this.getMotionCountForGroup(groupName);
         const definitions = (this.model?.internalModel.motionManager.definitions as any)?.[groupName];
         const variants = [];
@@ -1571,7 +1571,7 @@ export class Live2DController {
         }
     }
 
-    setZoom(multiplier: number, options?: { hard?: boolean }) {
+    setZoom(multiplier: number, options?: Live2DZoomOptions) {
         this.state.scaleMultiplier = multiplier;
         if (options?.hard) {
             // Direct inputs stay synchronised with the spring so releasing a gesture cannot rebound.
@@ -1604,13 +1604,7 @@ export class Live2DController {
 
     // Placement requested by the URL. Runs after loadCharacter's own fit, which would
     // otherwise discard it. An absolute position wins over an offset from the fitted centre.
-    applyPlacement(placement: {
-        zoom?: number;
-        offsetX?: number;
-        offsetY?: number;
-        absX?: number;
-        absY?: number;
-    }) {
+    applyPlacement(placement: Live2DModelPlacement) {
         if (!this.model) return;
 
         const { zoom, offsetX, offsetY, absX, absY } = placement;
@@ -1749,7 +1743,7 @@ export class Live2DController {
         }
     }
 
-    fitModelToScreen(displacement?: { x?: number; y?: number }) {
+    fitModelToScreen(displacement?: Live2DFitDisplacement) {
         const model = this.model;
         if (!model) return;
 
@@ -1862,29 +1856,13 @@ export class Live2DController {
         }
     }
 
-    getAvailableParameters(): {
-        index: number;
-        name: string;
-        value: number;
-        min: number;
-        max: number;
-        default: number;
-        missing?: boolean;
-    }[] {
+    getAvailableParameters(): Live2DAvailableParameter[] {
         try {
             const coreModel = this.model?.internalModel?.coreModel as any;
             const model = coreModel?.getModel?.();
             if (!model?.parameters) return [];
 
-            const params: {
-                index: number;
-                name: string;
-                value: number;
-                min: number;
-                max: number;
-                default: number;
-                missing?: boolean;
-            }[] = [];
+            const params: Live2DAvailableParameter[] = [];
             const count = model.parameters.count;
 
             for (let i = 0; i < count; i++) {
@@ -2081,7 +2059,7 @@ export class Live2DController {
     /**
      * Get available parts with current opacity values and update state
      */
-    refreshPartsState() {
+    refreshPartsState(): Live2DPartState[] {
         if (!this.model) return [];
         const coreModel = this.model.internalModel.coreModel as any;
         const model = coreModel?.getModel?.();

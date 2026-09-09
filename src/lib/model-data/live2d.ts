@@ -6,37 +6,12 @@ import costumesData from '$lib/data/costumes.json';
 import nameOverrides from '$lib/data/name-overrides.json';
 import { resolveModel } from '$lib/modelResolve';
 import type { Live2DCharacterEntry } from '$lib/live2d/types';
+export type { MotionData, VoiceData } from '$lib/live2d/types';
 
 export interface Live2DModelIndex extends Live2DCharacterEntry {
     id: string; // Unique ID: code_liveid (e.g. "G11Mod_1602_G11MOD")
     gunName?: string; // Display name from STC 5005 (e.g. "G11 MOD")
     costumeName?: string; // Costume name from costumes.json
-}
-
-// Interfaces for motion and voice data
-export interface MotionData {
-    id: number;
-    type: number;
-    motion_name: string;
-    touch_area: string;
-    hold_time: string;
-    probability: number;
-    voice: string;
-    text: string;
-    expression: string;
-    face_motion: string;
-    name: string;
-    camera: number;
-    is_hurt: number;
-    level: number;
-    is_interrupt: number;
-    delay: number;
-}
-
-export interface VoiceData {
-    char_code: string;
-    voice_key: string;
-    caption: string;
 }
 
 function applyNameOverride(name: string): string {

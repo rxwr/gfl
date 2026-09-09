@@ -60,7 +60,7 @@
         <div id="status">loading...</div>
 
         <script type="module">
-            import { Live2DController } from 'https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.5.1/dist/viewer.js';
+            import { Live2DController } from 'https://cdn.jsdelivr.net/gh/GFL-Live2D/viewer@v0.6.0/dist/viewer.js';
 
             const CDN = 'https://rawcdn.githack.com/GFL-Live2D/dump/527aac9245c06444d5d0259be843740915b715fd';
             const DIRECTORY = 'm4a1mod';
@@ -82,7 +82,7 @@
             } else {
                 status.textContent = `${entry.code} loaded. Click a motion to play it.`;
 
-                for (const group of controller.state.motionGroups) {
+                for (const group of controller.getMotionGroups()) {
                     const button = document.createElement('button');
                     button.textContent = group;
                     button.onclick = () => controller.playMotionGroup(group);
